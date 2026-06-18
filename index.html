@@ -1,0 +1,2934 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>网页版扫雷</title>
+  <style>
+    :root {
+      --bg: #eef1f4;
+      --panel: #c0c0c0;
+      --edge-light: #ffffff;
+      --edge-mid: #dfdfdf;
+      --edge-dark: #808080;
+      --edge-black: #404040;
+      --cell: #c6c6c6;
+      --open: #bdbdbd;
+      --ink: #1f2933;
+      --red: #d71920;
+      --cell-size: clamp(24px, 5.6vw, 32px);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        linear-gradient(135deg, rgba(255, 255, 255, .62), rgba(255, 255, 255, 0) 38%),
+        var(--bg);
+      font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+      display: grid;
+      place-items: start center;
+      padding: 24px 12px;
+    }
+
+    body[data-game="snake"] {
+      --bg: #eaf6ef;
+      --panel: #ecfff3;
+      --cell: #d8f3df;
+      --open: #c7ead1;
+    }
+
+    body[data-game="tetris"] {
+      --bg: #eef2ff;
+      --panel: #f5f7ff;
+      --cell: #dce5ff;
+      --open: #c9d6f6;
+    }
+
+    .app {
+      width: min(100%, 1120px);
+      display: grid;
+      gap: 14px;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(24px, 4vw, 36px);
+      letter-spacing: 0;
+    }
+
+    .hint {
+      margin: 4px 0 0;
+      color: #53606b;
+      font-size: 14px;
+    }
+
+    .game-layout {
+      display: grid;
+      grid-template-columns: minmax(280px, max-content) minmax(260px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .window {
+      background: var(--panel);
+      border: 4px solid;
+      border-color: var(--edge-light) var(--edge-black) var(--edge-black) var(--edge-light);
+      box-shadow: 0 18px 42px rgba(31, 41, 51, .16);
+      padding: 10px;
+      max-width: 100%;
+    }
+
+    body[data-game="snake"] .window {
+      border-color: #c8f6d8 #3a7a4f #3a7a4f #ffffff;
+      box-shadow: 0 18px 42px rgba(29, 112, 62, .18);
+    }
+
+    body[data-game="tetris"] .window {
+      border-color: #ffffff #4b5f9d #4b5f9d #ffffff;
+      box-shadow: 0 18px 42px rgba(54, 70, 128, .18);
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px;
+      margin-bottom: 10px;
+      border: 3px solid;
+      border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
+    }
+
+    .digital {
+      min-width: 76px;
+      height: 42px;
+      padding: 3px 7px;
+      background: #111;
+      color: #ff2a2a;
+      border: 2px inset #7f7f7f;
+      font-family: "Courier New", "Consolas", monospace;
+      font-size: 30px;
+      font-weight: 900;
+      line-height: 34px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 0 4px rgba(255, 42, 42, .45);
+      user-select: none;
+    }
+
+    .face {
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      background: var(--cell);
+      border: 4px solid;
+      border-color: var(--edge-light) var(--edge-black) var(--edge-black) var(--edge-light);
+      font-size: 26px;
+      line-height: 1;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .face:active,
+    .face.pressed {
+      border-color: var(--edge-black) var(--edge-light) var(--edge-light) var(--edge-black);
+      padding: 3px 0 0 3px;
+    }
+
+    .board-wrap {
+      max-width: calc(100vw - 44px);
+      border: 3px solid;
+      border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
+      background: var(--edge-dark);
+      position: relative;
+    }
+
+    .board-scroll {
+      overflow: auto;
+      touch-action: manipulation;
+    }
+
+    body[data-game="minesweeper"] .board-scroll {
+      overflow: hidden;
+    }
+
+    body[data-game="snake"] .board-wrap {
+      background: #143321;
+      border-color: #1b5f35 #c9f5d8 #c9f5d8 #1b5f35;
+    }
+
+    body[data-game="tetris"] .board-wrap {
+      background: #12182a;
+      border-color: #26345b #dbe4ff #dbe4ff #26345b;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(var(--cols), var(--cell-size));
+      width: max-content;
+    }
+
+    .arcade-board {
+      --arcade-cell: clamp(18px, 4.8vw, 26px);
+      display: grid;
+      grid-template-columns: repeat(var(--cols), var(--arcade-cell));
+      width: max-content;
+      background: #1d2730;
+    }
+
+    .cell {
+      width: var(--cell-size);
+      height: var(--cell-size);
+      display: grid;
+      place-items: center;
+      background: var(--cell);
+      border: 3px solid;
+      border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
+      font-family: "Arial Black", "Impact", sans-serif;
+      font-size: calc(var(--cell-size) * .62);
+      font-weight: 900;
+      line-height: 1;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .cell.open {
+      background: var(--open);
+      border: 1px solid #8f8f8f;
+      cursor: default;
+    }
+
+    .cell.flagged,
+    .cell.mine {
+      font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif;
+      font-size: calc(var(--cell-size) * .58);
+    }
+
+    .cell.exploded {
+      background: #e45a5a;
+    }
+
+    .cell.wrong {
+      background: #f2a0a0;
+    }
+
+    .n1 { color: #0000ff; }
+    .n2 { color: #008000; }
+    .n3 { color: #ff0000; }
+    .n4 { color: #000080; }
+    .n5 { color: #800000; }
+    .n6 { color: #008080; }
+    .n7 { color: #000000; }
+    .n8 { color: #808080; }
+
+    .arcade-cell {
+      width: var(--arcade-cell);
+      height: var(--arcade-cell);
+      border: 1px solid rgba(255, 255, 255, .08);
+      background: #25323d;
+    }
+
+    .snake-head { background: #35c46a; }
+    .snake-body { background: #1f9f50; }
+    .snake-food { background: #e84b4b; border-radius: 50%; }
+    body[data-game="snake"] .arcade-cell { background: #173d26; }
+    body[data-game="tetris"] .arcade-cell { background: #11182d; }
+    body[data-game="snake"] .arcade-cell.snake-head { background: #50f07d; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .22); }
+    body[data-game="snake"] .arcade-cell.snake-body { background: #27bd57; }
+    body[data-game="snake"] .arcade-cell.snake-food { background: #ff5353; border-radius: 50%; box-shadow: 0 0 10px rgba(255, 83, 83, .7); }
+    body[data-game="tetris"] .arcade-cell.tetris-i { background: #27c7d9; }
+    body[data-game="tetris"] .arcade-cell.tetris-j { background: #4169e1; }
+    body[data-game="tetris"] .arcade-cell.tetris-l { background: #f39c12; }
+    body[data-game="tetris"] .arcade-cell.tetris-o { background: #f5d742; }
+    body[data-game="tetris"] .arcade-cell.tetris-s { background: #2ecc71; }
+    body[data-game="tetris"] .arcade-cell.tetris-t { background: #9b59b6; }
+    body[data-game="tetris"] .arcade-cell.tetris-z { background: #e74c3c; }
+    .tetris-i { background: #27c7d9; }
+    .tetris-j { background: #4169e1; }
+    .tetris-l { background: #f39c12; }
+    .tetris-o { background: #f5d742; }
+    .tetris-s { background: #2ecc71; }
+    .tetris-t { background: #9b59b6; }
+    .tetris-z { background: #e74c3c; }
+
+    .side {
+      display: grid;
+      gap: 12px;
+    }
+
+    .panel {
+      background: #f9fafb;
+      border: 1px solid #d9dee3;
+      border-radius: 8px;
+      padding: 14px;
+      box-shadow: 0 10px 24px rgba(31, 41, 51, .08);
+    }
+
+    .panel.hidden-panel {
+      display: none;
+    }
+
+    .touch-pad {
+      display: none;
+      grid-template-columns: 128px 76px;
+      gap: 18px;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .touch-pad button {
+      min-height: 42px;
+      border: 1px solid rgba(255, 255, 255, .55);
+      border-radius: 999px;
+      background: rgba(20, 31, 43, .34);
+      color: #24313d;
+      font-weight: 900;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 10px 28px rgba(31, 41, 51, .18);
+      touch-action: none;
+    }
+
+    .touch-pad button:active,
+    .touch-pad button.is-pressed {
+      background: rgba(20, 31, 43, .55);
+      transform: translateY(1px);
+    }
+
+    .joystick {
+      width: 128px;
+      height: 128px;
+      position: relative;
+      border-radius: 50%;
+      background: rgba(20, 31, 43, .18);
+      border: 1px solid rgba(255, 255, 255, .5);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18), 0 14px 36px rgba(31, 41, 51, .18);
+      backdrop-filter: blur(8px);
+    }
+
+    .joystick::after {
+      content: "";
+      position: absolute;
+      inset: 43px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .34);
+      border: 1px solid rgba(255, 255, 255, .58);
+    }
+
+    .joystick button {
+      position: absolute;
+      z-index: 1;
+      width: 42px;
+      height: 42px;
+      min-height: 42px;
+      padding: 0;
+      color: #ffffff;
+      font-size: 19px;
+    }
+
+    .joystick [data-control="up"] {
+      top: 6px;
+      left: 43px;
+    }
+
+    .joystick [data-control="down"] {
+      bottom: 6px;
+      left: 43px;
+    }
+
+    .joystick [data-control="left"] {
+      top: 43px;
+      left: 6px;
+    }
+
+    .joystick [data-control="right"] {
+      top: 43px;
+      right: 6px;
+    }
+
+    .touch-pad .wide {
+      width: 76px;
+      height: 76px;
+      min-height: 76px;
+      color: #fff;
+      background: rgba(36, 49, 61, .42);
+    }
+
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 18px;
+    }
+
+    .difficulty {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    .seg {
+      min-height: 38px;
+      border: 1px solid #b9c2cb;
+      background: #fff;
+      border-radius: 6px;
+      cursor: pointer;
+      color: #24313d;
+    }
+
+    .seg.active {
+      background: #24313d;
+      border-color: #24313d;
+      color: #fff;
+    }
+
+    .custom-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+      gap: 8px;
+      align-items: end;
+    }
+
+    label {
+      display: grid;
+      gap: 4px;
+      color: #53606b;
+      font-size: 13px;
+    }
+
+    input {
+      width: 100%;
+      min-height: 38px;
+      border: 1px solid #b9c2cb;
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: #fff;
+      color: #1f2933;
+    }
+
+    .primary {
+      min-height: 38px;
+      padding: 0 12px;
+      border: 1px solid #24313d;
+      border-radius: 6px;
+      background: #24313d;
+      color: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .status {
+      min-height: 38px;
+      display: flex;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: #eef2f5;
+      color: #2b3742;
+      font-weight: 700;
+    }
+
+    .records {
+      display: grid;
+      gap: 8px;
+      font-size: 14px;
+    }
+
+    .record-row,
+    .rank-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      padding: 7px 0;
+      border-bottom: 1px solid #e4e8ec;
+    }
+
+    .record-row:last-child,
+    .rank-row:last-child {
+      border-bottom: 0;
+    }
+
+    .muted {
+      color: #697682;
+    }
+
+    .rank-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .clear {
+      border: 1px solid #c7cfd7;
+      background: #fff;
+      color: #46535f;
+      border-radius: 6px;
+      padding: 6px 9px;
+      cursor: pointer;
+    }
+
+    .admin-footer {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 2px 0 0;
+    }
+
+    .more-games-button,
+    .admin-button,
+    .fullscreen-button {
+      min-height: 36px;
+      padding: 0 14px;
+      border: 1px solid #aeb8c2;
+      border-radius: 6px;
+      background: #fff;
+      color: #35424e;
+      cursor: pointer;
+    }
+
+    .more-games-button {
+      border-color: #7c95aa;
+      background: #f3f8ff;
+      color: #23425f;
+      font-weight: 700;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: rgba(24, 32, 40, .52);
+    }
+
+    .modal-card {
+      width: min(100%, 560px);
+      max-height: min(86vh, 720px);
+      overflow: auto;
+      background: #f9fafb;
+      border: 1px solid #d4dce3;
+      border-radius: 8px;
+      padding: 18px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, .24);
+    }
+
+    .modal-card h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .login-actions {
+      justify-content: flex-end;
+      align-items: center;
+    }
+
+    .game-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .game-option {
+      width: 100%;
+      min-height: 54px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid #d7dee6;
+      border-radius: 8px;
+      background: #fff;
+      color: #273542;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .game-option[disabled] {
+      color: #77838e;
+      background: #f2f4f6;
+      cursor: not-allowed;
+    }
+
+    .game-option strong {
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .game-option span {
+      color: #65727e;
+      font-size: 13px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .admin-list {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .player-card {
+      display: grid;
+      gap: 5px;
+      padding: 10px;
+      border: 1px solid #e0e5ea;
+      border-radius: 8px;
+      background: #fff;
+      font-size: 14px;
+    }
+
+    .player-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .mini-danger {
+      min-height: 30px;
+      padding: 0 9px;
+      border: 1px solid #a52929;
+      border-radius: 6px;
+      background: #fff;
+      color: #a52929;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .player-card strong {
+      color: #1f2933;
+    }
+
+    .danger {
+      min-height: 38px;
+      padding: 0 12px;
+      border: 1px solid #a52929;
+      border-radius: 6px;
+      background: #b83232;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .error {
+      min-height: 20px;
+      color: #b83232;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .mobile-note {
+      display: none;
+      color: #697682;
+      font-size: 13px;
+    }
+
+    .boot-loading {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: grid;
+      place-items: center;
+      background: rgba(238, 241, 244, .96);
+      color: #1f2933;
+      font-weight: 900;
+      letter-spacing: 0;
+    }
+
+    .boot-loading.hidden {
+      display: none;
+    }
+
+    .boot-loading span {
+      min-width: 120px;
+      padding: 14px 18px;
+      text-align: center;
+      background: #c0c0c0;
+      border: 4px solid;
+      border-color: #ffffff #404040 #404040 #ffffff;
+      box-shadow: 0 16px 40px rgba(31, 41, 51, .16);
+    }
+
+    @media (max-width: 840px) {
+      body {
+        padding: 14px 10px;
+      }
+
+      .game-layout {
+        grid-template-columns: 1fr;
+      }
+
+      .window {
+        width: 100%;
+      }
+
+      .toolbar {
+        gap: 8px;
+      }
+
+      .digital {
+        min-width: 68px;
+        height: 38px;
+        font-size: 26px;
+        line-height: 30px;
+      }
+
+      .face {
+        width: 44px;
+        height: 44px;
+      }
+
+      .difficulty,
+      .custom-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .admin-footer {
+        width: 100%;
+      }
+
+      .more-games-button,
+      .admin-button,
+      .fullscreen-button {
+        flex: 1 1 132px;
+        padding: 0 10px;
+      }
+
+      .game-option {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .login-actions {
+        align-items: stretch;
+        flex-direction: column;
+      }
+
+      .login-actions button {
+        width: 100%;
+      }
+
+      .primary {
+        grid-column: span 2;
+      }
+
+      .mobile-note {
+        display: block;
+      }
+
+      .touch-pad.active {
+        display: grid;
+      }
+
+      .touch-pad {
+        position: absolute;
+        right: 8px;
+        bottom: 8px;
+        z-index: 8;
+        grid-template-columns: 104px 58px;
+        gap: 10px;
+        pointer-events: auto;
+      }
+
+      .joystick {
+        width: 104px;
+        height: 104px;
+      }
+
+      .joystick::after {
+        inset: 35px;
+      }
+
+      .joystick button {
+        width: 34px;
+        height: 34px;
+        min-height: 34px;
+        font-size: 17px;
+      }
+
+      .joystick [data-control="up"],
+      .joystick [data-control="down"] {
+        left: 35px;
+      }
+
+      .joystick [data-control="left"],
+      .joystick [data-control="right"] {
+        top: 35px;
+      }
+
+      .touch-pad .wide {
+        width: 58px;
+        height: 58px;
+        min-height: 58px;
+        padding: 0 6px;
+      }
+
+      body[data-game="snake"] .touch-pad .wide {
+        display: none;
+      }
+
+      body[data-game="snake"] .touch-pad {
+        grid-template-columns: 104px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="boot-loading" id="bootLoading" role="status" aria-live="polite">
+    <span>加载中...</span>
+  </div>
+  <main class="app">
+    <header class="topbar">
+      <div>
+        <h1 id="gameTitle">扫雷</h1>
+        <p class="hint" id="gameHint">左键翻开，右键插旗，双击数字格可快速展开周围格子。</p>
+      </div>
+    </header>
+
+    <section class="game-layout" aria-label="小游戏">
+      <div class="window">
+        <div class="toolbar" aria-label="游戏状态">
+          <div class="digital" id="mineCounter" aria-label="剩余雷数">010</div>
+          <button class="face" id="restartBtn" type="button" aria-label="重新开始">🙂</button>
+          <div class="digital" id="timer" aria-label="计时器">000</div>
+        </div>
+        <div class="board-wrap">
+          <div class="board-scroll">
+            <div class="board" id="board" role="grid" aria-label="雷区"></div>
+          </div>
+          <div class="touch-pad" id="touchPad" aria-label="移动端方向控制">
+            <div class="joystick" aria-label="虚拟摇杆">
+              <button type="button" data-control="up">↑</button>
+              <button type="button" data-control="left">←</button>
+              <button type="button" data-control="down">↓</button>
+              <button type="button" data-control="right">→</button>
+            </div>
+            <button class="wide" type="button" data-control="rotate">旋转</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="side">
+        <section class="panel" id="settingsPanel">
+          <h2 id="settingsTitle">扫雷设置</h2>
+          <div class="difficulty" id="difficultyButtons">
+            <button class="seg active" type="button" data-level="beginner">简单</button>
+            <button class="seg" type="button" data-level="intermediate">普通</button>
+            <button class="seg" type="button" data-level="expert">困难</button>
+            <button class="seg" type="button" data-level="custom">自定义</button>
+          </div>
+          <div class="custom-grid">
+            <label><span id="customRowsLabel">行数</span>
+              <input id="customRows" type="number" min="5" max="24" value="16">
+            </label>
+            <label><span id="customColsLabel">列数</span>
+              <input id="customCols" type="number" min="5" max="40" value="30">
+            </label>
+            <label><span id="customMinesLabel">雷数</span>
+              <input id="customMines" type="number" min="1" max="300" value="99">
+            </label>
+            <button class="primary" id="applyCustom" type="button">开始</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>状态</h2>
+          <div class="record-row">
+            <span>当前玩家</span>
+            <strong id="currentPlayerName">未登录</strong>
+          </div>
+          <div class="record-row">
+            <span>当前游戏</span>
+            <strong id="currentGameName">扫雷</strong>
+          </div>
+          <div class="record-row">
+            <span>当前设备</span>
+            <strong id="deviceType">检测中</strong>
+          </div>
+          <div class="status" id="message" role="status">准备开始。首次点击不会踩雷。</div>
+          <p class="mobile-note" id="mobileNote">手机上可点按翻开，长按插旗，连续点两次已翻开的数字格可展开周围格子。</p>
+        </section>
+
+        <section class="panel">
+          <h2 id="bestTitle">最佳时间</h2>
+          <div class="records" id="bestTimes"></div>
+        </section>
+
+        <section class="panel">
+          <div class="rank-head">
+            <h2 id="rankTitle">本地排行榜</h2>
+          </div>
+          <div class="records" id="leaderboard"></div>
+        </section>
+      </aside>
+    </section>
+
+    <footer class="admin-footer">
+      <button class="fullscreen-button" id="toggleFullscreen" type="button">进入全屏</button>
+      <button class="more-games-button" id="openMoreGames" type="button">更多小游戏</button>
+      <button class="admin-button" id="openAdmin" type="button">管理员</button>
+    </footer>
+  </main>
+
+  <div class="modal-backdrop hidden" id="moreGamesModal" aria-modal="true" role="dialog">
+    <div class="modal-card">
+      <h2>更多小游戏</h2>
+      <div class="game-list">
+        <button class="game-option" type="button" id="playMinesweeper" data-game-option="minesweeper">
+          <span><strong>扫雷</strong>经典 Windows 风格扫雷</span>
+          <b>当前</b>
+        </button>
+        <button class="game-option" type="button" id="playSnake" data-game-option="snake">
+          <span><strong>贪吃蛇</strong>方向键控制，吃到食物得分</span>
+          <b>开始</b>
+        </button>
+        <button class="game-option" type="button" id="playTetris" data-game-option="tetris">
+          <span><strong>俄罗斯方块</strong>方向键移动，上键旋转</span>
+          <b>开始</b>
+        </button>
+        <button class="game-option" type="button" disabled>
+          <span><strong>3D跑酷</strong>敬请期待</span>
+          <b>敬请期待</b>
+        </button>
+        <button class="game-option" type="button" disabled>
+          <span><strong>steam移植游戏</strong>敬请期待</span>
+          <b>敬请期待</b>
+        </button>
+      </div>
+      <div class="modal-actions">
+        <button class="clear" id="closeMoreGames" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="loginModal" aria-modal="true" role="dialog">
+    <form class="modal-card" id="loginForm">
+      <h2 id="loginTitle">玩家登录</h2>
+      <label>用户名
+        <input id="playerInput" type="text" maxlength="20" autocomplete="nickname" placeholder="请输入用户名">
+      </label>
+      <label>密码
+        <input id="playerPassword" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="current-password" placeholder="请输入6位数字密码">
+      </label>
+      <label class="hidden" id="inviteRow">邀请码
+        <input id="inviteCode" type="text" maxlength="32" autocomplete="off" placeholder="请输入邀请码">
+      </label>
+      <div class="error" id="loginError"></div>
+      <div class="modal-actions login-actions">
+        <button class="clear" id="toggleRegister" type="button">注册</button>
+        <button class="primary" id="loginSubmit" type="submit">进入游戏</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal-backdrop hidden" id="adminModal" aria-modal="true" role="dialog">
+    <div class="modal-card">
+      <form id="adminLoginForm">
+        <h2>管理员验证</h2>
+        <label>密码
+          <input id="adminPassword" type="password" autocomplete="current-password" placeholder="请输入管理员密码">
+        </label>
+        <div class="error" id="adminError"></div>
+        <div class="modal-actions">
+          <button class="clear" id="closeAdmin" type="button">关闭</button>
+          <button class="primary" type="submit">进入</button>
+        </div>
+      </form>
+
+      <div class="hidden" id="adminPanel">
+        <h2>管理员面板</h2>
+        <div class="modal-actions">
+          <button class="clear" id="adminRefreshPlayers" type="button">刷新</button>
+          <button class="clear" id="adminFullscreen" type="button">进入全屏</button>
+          <button class="danger" id="adminClearRanks" type="button">清空排行榜和最佳记录</button>
+          <button class="clear" id="closeAdminPanel" type="button">关闭</button>
+        </div>
+        <div class="admin-list" id="playerList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LEVELS = {
+      beginner: { label: "简单", rows: 9, cols: 9, mines: 10 },
+      intermediate: { label: "普通", rows: 16, cols: 16, mines: 40 },
+      expert: { label: "困难", rows: 16, cols: 30, mines: 99 }
+    };
+    const GAME_LEVELS = {
+      minesweeper: LEVELS,
+      snake: {
+        beginner: { label: "简单", rows: 16, cols: 16, speed: 190 },
+        intermediate: { label: "普通", rows: 20, cols: 20, speed: 150 },
+        expert: { label: "困难", rows: 24, cols: 24, speed: 110 }
+      },
+      tetris: {
+        beginner: { label: "简单", rows: 20, cols: 10, speed: 700 },
+        intermediate: { label: "普通", rows: 20, cols: 10, speed: 520 },
+        expert: { label: "困难", rows: 22, cols: 12, speed: 360 }
+      }
+    };
+    const CUSTOM_FIELDS = {
+      minesweeper: {
+        labels: ["行数", "列数", "雷数"],
+        values: [16, 30, 99],
+        min: [5, 5, 1],
+        max: [24, 40, 300]
+      },
+      snake: {
+        labels: ["行数", "列数", "速度"],
+        values: [20, 20, 150],
+        min: [10, 10, 70],
+        max: [30, 30, 400]
+      },
+      tetris: {
+        labels: ["行数", "列数", "速度"],
+        values: [20, 10, 520],
+        min: [16, 8, 180],
+        max: [26, 14, 900]
+      }
+    };
+
+    const STORAGE_KEY = "classic-minesweeper-records-v1";
+    const PLAYER_KEY = "classic-minesweeper-current-player-v1";
+    const BROWSER_ID_KEY = "classic-game-browser-id-v1";
+    const BOUND_PLAYER_KEY = "classic-game-bound-player-v1";
+    const ADMIN_PASSWORD = "20170426lzm";
+    const INVITE_CODE = "lzm-max";
+    const GAMES = {
+      minesweeper: {
+        label: "扫雷",
+        title: "扫雷",
+        hint: "左键翻开，右键插旗，双击数字格可快速展开周围格子。",
+        scoreLabel: "最佳时间"
+      },
+      snake: {
+        label: "贪吃蛇",
+        title: "贪吃蛇",
+        hint: "电脑端用 WASD 控制方向，移动端用虚拟摇杆，吃到食物得分，撞墙或撞到自己则结束。",
+        scoreLabel: "最高分"
+      },
+      tetris: {
+        label: "俄罗斯方块",
+        title: "俄罗斯方块",
+        hint: "方向键移动，上键或旋转按钮旋转，消除行数得分，方块堆到顶部则结束。",
+        scoreLabel: "最高分"
+      }
+    };
+    const TETRIS_SHAPES = {
+      i: [[1, 1, 1, 1]],
+      j: [[1, 0, 0], [1, 1, 1]],
+      l: [[0, 0, 1], [1, 1, 1]],
+      o: [[1, 1], [1, 1]],
+      s: [[0, 1, 1], [1, 1, 0]],
+      t: [[0, 1, 0], [1, 1, 1]],
+      z: [[1, 1, 0], [0, 1, 1]]
+    };
+    const boardEl = document.getElementById("board");
+    const gameTitleEl = document.getElementById("gameTitle");
+    const gameHintEl = document.getElementById("gameHint");
+    const mineCounterEl = document.getElementById("mineCounter");
+    const timerEl = document.getElementById("timer");
+    const restartBtn = document.getElementById("restartBtn");
+    const messageEl = document.getElementById("message");
+    const mobileNoteEl = document.getElementById("mobileNote");
+    const currentPlayerNameEl = document.getElementById("currentPlayerName");
+    const currentGameNameEl = document.getElementById("currentGameName");
+    const deviceTypeEl = document.getElementById("deviceType");
+    const difficultyButtons = document.getElementById("difficultyButtons");
+    const settingsPanel = document.getElementById("settingsPanel");
+    const settingsTitleEl = document.getElementById("settingsTitle");
+    const touchPad = document.getElementById("touchPad");
+    const bestTitleEl = document.getElementById("bestTitle");
+    const rankTitleEl = document.getElementById("rankTitle");
+    const bestTimesEl = document.getElementById("bestTimes");
+    const leaderboardEl = document.getElementById("leaderboard");
+    const customRowsEl = document.getElementById("customRows");
+    const customColsEl = document.getElementById("customCols");
+    const customMinesEl = document.getElementById("customMines");
+    const customRowsLabel = document.getElementById("customRowsLabel");
+    const customColsLabel = document.getElementById("customColsLabel");
+    const customMinesLabel = document.getElementById("customMinesLabel");
+    const applyCustomBtn = document.getElementById("applyCustom");
+    const loginModal = document.getElementById("loginModal");
+    const loginForm = document.getElementById("loginForm");
+    const loginTitle = document.getElementById("loginTitle");
+    const playerInput = document.getElementById("playerInput");
+    const playerPassword = document.getElementById("playerPassword");
+    const inviteRow = document.getElementById("inviteRow");
+    const inviteCode = document.getElementById("inviteCode");
+    const loginError = document.getElementById("loginError");
+    const toggleRegisterBtn = document.getElementById("toggleRegister");
+    const loginSubmitBtn = document.getElementById("loginSubmit");
+    const toggleFullscreenBtn = document.getElementById("toggleFullscreen");
+    const openMoreGamesBtn = document.getElementById("openMoreGames");
+    const moreGamesModal = document.getElementById("moreGamesModal");
+    const closeMoreGamesBtn = document.getElementById("closeMoreGames");
+    const playMinesweeperBtn = document.getElementById("playMinesweeper");
+    const playSnakeBtn = document.getElementById("playSnake");
+    const playTetrisBtn = document.getElementById("playTetris");
+    const openAdminBtn = document.getElementById("openAdmin");
+    const adminModal = document.getElementById("adminModal");
+    const adminLoginForm = document.getElementById("adminLoginForm");
+    const adminPassword = document.getElementById("adminPassword");
+    const adminError = document.getElementById("adminError");
+    const adminPanel = document.getElementById("adminPanel");
+    const playerList = document.getElementById("playerList");
+    const adminFullscreenBtn = document.getElementById("adminFullscreen");
+    const adminRefreshPlayersBtn = document.getElementById("adminRefreshPlayers");
+    const adminClearRanksBtn = document.getElementById("adminClearRanks");
+    const closeAdminBtn = document.getElementById("closeAdmin");
+    const closeAdminPanelBtn = document.getElementById("closeAdminPanel");
+    const bootLoading = document.getElementById("bootLoading");
+
+    let state = {};
+    let timerId = null;
+    let pressTimer = null;
+    let currentPlayer = "";
+    let authMode = "login";
+    let currentGame = "minesweeper";
+    let currentLevel = {
+      minesweeper: "beginner",
+      snake: "intermediate",
+      tetris: "intermediate"
+    };
+    let currentArcadeConfig = {
+      snake: { ...GAME_LEVELS.snake.intermediate },
+      tetris: { ...GAME_LEVELS.tetris.intermediate }
+    };
+    let arcadeTimer = null;
+    let snake = null;
+    let tetris = null;
+    let adminUnlocked = false;
+    let suppressNextClick = false;
+    let lastTap = { index: null, time: 0 };
+    let repeatControlTimer = null;
+    let repeatControlButton = null;
+
+    function createEmptyState(config, levelKey) {
+      const total = config.rows * config.cols;
+      return {
+        config,
+        levelKey,
+        cells: Array.from({ length: total }, (_, index) => ({
+          index,
+          mine: false,
+          open: false,
+          flagged: false,
+          adjacent: 0
+        })),
+        firstClick: true,
+        started: false,
+        gameOver: false,
+        opened: 0,
+        flags: 0,
+        elapsed: 0
+      };
+    }
+
+    function initGame(config = LEVELS.beginner, levelKey = "beginner") {
+      currentGame = "minesweeper";
+      currentLevel.minesweeper = levelKey;
+      snake = null;
+      tetris = null;
+      stopTimer();
+      state = createEmptyState({ ...config }, levelKey);
+      setGameChrome("minesweeper");
+      boardEl.style.setProperty("--cols", state.config.cols);
+      fitMinesweeperBoard();
+      boardEl.className = "board";
+      boardEl.innerHTML = "";
+
+      const fragment = document.createDocumentFragment();
+      state.cells.forEach((cell) => {
+        const button = document.createElement("button");
+        button.className = "cell";
+        button.type = "button";
+        button.dataset.index = cell.index;
+        button.setAttribute("role", "gridcell");
+        button.setAttribute("aria-label", "未翻开的格子");
+        fragment.appendChild(button);
+      });
+      boardEl.appendChild(fragment);
+
+      updateMineCounter();
+      updateTimer();
+      updateFace("🙂");
+      setMessage(currentPlayer ? `${currentPlayer}，准备开始。首次点击不会踩雷。` : "准备开始。首次点击不会踩雷。");
+      renderRecords();
+    }
+
+    function fitMinesweeperBoard() {
+      if (currentGame !== "minesweeper" || !state.config) return;
+      const shouldFit = window.matchMedia("(max-width: 1024px)").matches || isTouchDevice();
+      if (!shouldFit) {
+        boardEl.style.removeProperty("--cell-size");
+        return;
+      }
+
+      const metrics = getScreenMetrics();
+      const cols = Math.max(1, Number(state.config.cols) || 1);
+      const rows = Math.max(1, Number(state.config.rows) || 1);
+      const byWidth = Math.floor(metrics.boardWidth / cols);
+      const byHeight = Math.floor(metrics.boardHeight / rows);
+      const cellSize = Math.max(6, Math.min(28, byWidth, byHeight));
+      boardEl.style.setProperty("--cell-size", `${cellSize}px`);
+    }
+
+    function getScreenMetrics() {
+      const viewportWidth = Math.max(240, window.innerWidth || document.documentElement.clientWidth || 360);
+      const viewportHeight = Math.max(320, window.innerHeight || document.documentElement.clientHeight || 640);
+      const boardWrap = boardEl.closest(".board-wrap");
+      const rect = boardWrap?.getBoundingClientRect();
+      const top = rect?.top || 0;
+      const sidePadding = viewportWidth <= 840 ? 48 : 72;
+      const bottomPadding = viewportWidth <= 840 ? 24 : 40;
+      const boardWidth = Math.max(220, viewportWidth - sidePadding);
+      const boardHeight = Math.max(180, viewportHeight - top - bottomPadding);
+      return { viewportWidth, viewportHeight, boardWidth, boardHeight };
+    }
+
+    function completeInitialLayout() {
+      updateDeviceType();
+      fitMinesweeperBoard();
+    }
+
+    function hideBootLoading() {
+      bootLoading.classList.add("hidden");
+    }
+
+    function setGameChrome(gameKey) {
+      currentGame = gameKey;
+      const game = GAMES[gameKey];
+      document.body.dataset.game = gameKey;
+      gameTitleEl.textContent = game.title;
+      gameHintEl.textContent = game.hint;
+      currentGameNameEl.textContent = game.label;
+      mobileNoteEl.textContent = gameKey === "minesweeper"
+        ? "手机上可点按翻开，长按插旗，连续点两次已翻开的数字格可展开周围格子。"
+        : "手机上可使用半透明虚拟摇杆操作；俄罗斯方块可点旋转，电脑端贪吃蛇用 WASD。";
+      bestTitleEl.textContent = gameKey === "minesweeper" ? "最佳时间" : `${game.label}最高分`;
+      rankTitleEl.textContent = `${game.label}排行榜`;
+      document.title = `网页版${game.title}`;
+      settingsTitleEl.textContent = `${game.label}设置`;
+      settingsPanel.classList.remove("hidden-panel");
+      touchPad.classList.toggle("active", gameKey !== "minesweeper");
+      mineCounterEl.setAttribute("aria-label", gameKey === "minesweeper" ? "剩余雷数" : "得分");
+      restartBtn.textContent = gameKey === "minesweeper" ? "🙂" : (gameKey === "snake" ? "🐍" : "▣");
+      document.querySelectorAll("[data-game-option]").forEach((button) => {
+        const active = button.dataset.gameOption === gameKey;
+        button.querySelector("b").textContent = active ? "当前" : "开始";
+      });
+      updateSettingsPanel(gameKey);
+      renderRecords();
+    }
+
+    function updateSettingsPanel(gameKey) {
+      const fields = CUSTOM_FIELDS[gameKey];
+      const labels = [customRowsLabel, customColsLabel, customMinesLabel];
+      const inputs = [customRowsEl, customColsEl, customMinesEl];
+      labels.forEach((label, index) => {
+        label.textContent = fields.labels[index];
+        inputs[index].min = fields.min[index];
+        inputs[index].max = fields.max[index];
+      });
+
+      const config = gameKey === "minesweeper"
+        ? state.config || LEVELS.beginner
+        : currentArcadeConfig[gameKey] || GAME_LEVELS[gameKey].intermediate;
+      const values = gameKey === "minesweeper"
+        ? [config.rows, config.cols, config.mines]
+        : [config.rows, config.cols, config.speed];
+      inputs.forEach((input, index) => {
+        input.value = values[index] ?? fields.values[index];
+      });
+      setActiveDifficulty(currentLevel[gameKey] || "intermediate");
+    }
+
+    function startSnake(config = currentArcadeConfig.snake) {
+      stopTimer();
+      currentArcadeConfig.snake = { ...config };
+      setGameChrome("snake");
+      const startRow = Math.floor(config.rows / 2);
+      const startCol = Math.floor(config.cols / 2);
+      snake = {
+        rows: config.rows,
+        cols: config.cols,
+        speed: config.speed,
+        body: [{ row: startRow, col: startCol }, { row: startRow, col: startCol - 1 }, { row: startRow, col: startCol - 2 }],
+        direction: { row: 0, col: 1 },
+        nextDirection: { row: 0, col: 1 },
+        food: null,
+        score: 0,
+        elapsed: 0,
+        gameOver: false,
+        started: true
+      };
+      state = { elapsed: 0, started: true, gameOver: false };
+      recordGameStart("snake", `${config.label || "自定义"} ${config.rows}x${config.cols}/速度${config.speed}`);
+      setupArcadeBoard(snake.rows, snake.cols);
+      placeSnakeFood();
+      updateArcadeCounters(0, 0);
+      updateFace("🐍");
+      setMessage(`${currentPlayer || "玩家"}，贪吃蛇开始。`);
+      drawSnake();
+      arcadeTimer = window.setInterval(tickSnake, config.speed);
+    }
+
+    function setupArcadeBoard(rows, cols) {
+      boardEl.className = "arcade-board";
+      boardEl.style.setProperty("--cols", cols);
+      boardEl.style.removeProperty("--cell-size");
+      boardEl.innerHTML = "";
+      const fragment = document.createDocumentFragment();
+      for (let i = 0; i < rows * cols; i += 1) {
+        const cell = document.createElement("div");
+        cell.className = "arcade-cell";
+        fragment.appendChild(cell);
+      }
+      boardEl.appendChild(fragment);
+    }
+
+    function updateArcadeCounters(score, seconds) {
+      mineCounterEl.textContent = String(Math.min(score, 999)).padStart(3, "0");
+      timerEl.textContent = String(Math.min(seconds, 999)).padStart(3, "0");
+    }
+
+    function placeSnakeFood() {
+      const occupied = new Set(snake.body.map((part) => `${part.row},${part.col}`));
+      const open = [];
+      for (let row = 0; row < snake.rows; row += 1) {
+        for (let col = 0; col < snake.cols; col += 1) {
+          if (!occupied.has(`${row},${col}`)) open.push({ row, col });
+        }
+      }
+      snake.food = open[Math.floor(Math.random() * open.length)];
+    }
+
+    function tickSnake() {
+      if (!snake || snake.gameOver) return;
+      snake.elapsed += snake.speed / 1000;
+      state.elapsed = Math.floor(snake.elapsed);
+      snake.direction = snake.nextDirection;
+      const head = snake.body[0];
+      const next = { row: head.row + snake.direction.row, col: head.col + snake.direction.col };
+      const hitWall = next.row < 0 || next.row >= snake.rows || next.col < 0 || next.col >= snake.cols;
+      const hitBody = snake.body.some((part) => part.row === next.row && part.col === next.col);
+
+      if (hitWall || hitBody) {
+        endArcadeGame("snake", false, snake.score, Math.floor(snake.elapsed));
+        return;
+      }
+
+      snake.body.unshift(next);
+      if (next.row === snake.food.row && next.col === snake.food.col) {
+        snake.score += 10;
+        placeSnakeFood();
+      } else {
+        snake.body.pop();
+      }
+
+      updateArcadeCounters(snake.score, Math.floor(snake.elapsed));
+      drawSnake();
+    }
+
+    function drawSnake() {
+      boardEl.querySelectorAll(".arcade-cell").forEach((cell) => {
+        cell.className = "arcade-cell";
+      });
+      snake.body.forEach((part, index) => {
+        const el = boardEl.children[part.row * snake.cols + part.col];
+        if (el) el.classList.add(index === 0 ? "snake-head" : "snake-body");
+      });
+      if (snake.food) {
+        const foodEl = boardEl.children[snake.food.row * snake.cols + snake.food.col];
+        if (foodEl) foodEl.classList.add("snake-food");
+      }
+    }
+
+    function setSnakeDirection(row, col) {
+      if (!snake) return;
+      if (snake.direction.row + row === 0 && snake.direction.col + col === 0) return;
+      snake.nextDirection = { row, col };
+    }
+
+    function startTetris(config = currentArcadeConfig.tetris) {
+      stopTimer();
+      currentArcadeConfig.tetris = { ...config };
+      setGameChrome("tetris");
+      tetris = {
+        rows: config.rows,
+        cols: config.cols,
+        speed: config.speed,
+        grid: Array.from({ length: config.rows }, () => Array(config.cols).fill("")),
+        piece: null,
+        score: 0,
+        elapsed: 0,
+        gameOver: false,
+        started: true
+      };
+      state = { elapsed: 0, started: true, gameOver: false };
+      recordGameStart("tetris", `${config.label || "自定义"} ${config.rows}x${config.cols}/速度${config.speed}`);
+      setupArcadeBoard(tetris.rows, tetris.cols);
+      updateArcadeCounters(0, 0);
+      updateFace("▣");
+      spawnTetrisPiece();
+      setMessage(`${currentPlayer || "玩家"}，俄罗斯方块开始。`);
+      drawTetris();
+      arcadeTimer = window.setInterval(tickTetris, config.speed);
+    }
+
+    function spawnTetrisPiece() {
+      const types = Object.keys(TETRIS_SHAPES);
+      const type = types[Math.floor(Math.random() * types.length)];
+      const shape = TETRIS_SHAPES[type].map((row) => [...row]);
+      tetris.piece = {
+        type,
+        shape,
+        row: 0,
+        col: Math.floor((tetris.cols - shape[0].length) / 2)
+      };
+      if (collidesTetris(tetris.piece.row, tetris.piece.col, tetris.piece.shape)) {
+        tetris.piece = null;
+        endArcadeGame("tetris", false, tetris.score, Math.floor(tetris.elapsed));
+      }
+    }
+
+    function collidesTetris(row, col, shape) {
+      for (let r = 0; r < shape.length; r += 1) {
+        for (let c = 0; c < shape[r].length; c += 1) {
+          if (!shape[r][c]) continue;
+          const nr = row + r;
+          const nc = col + c;
+          if (nc < 0 || nc >= tetris.cols || nr >= tetris.rows) return true;
+          if (nr >= 0 && tetris.grid[nr][nc]) return true;
+        }
+      }
+      return false;
+    }
+
+    function tickTetris() {
+      if (!tetris || tetris.gameOver) return;
+      tetris.elapsed += tetris.speed / 1000;
+      state.elapsed = Math.floor(tetris.elapsed);
+      softDropTetris();
+      updateArcadeCounters(tetris.score, Math.floor(tetris.elapsed));
+      drawTetris();
+    }
+
+    function moveTetris(rowOffset, colOffset) {
+      if (!tetris?.piece || tetris.gameOver) return false;
+      const piece = tetris.piece;
+      const nextRow = piece.row + rowOffset;
+      const nextCol = piece.col + colOffset;
+      if (collidesTetris(nextRow, nextCol, piece.shape)) return false;
+      piece.row = nextRow;
+      piece.col = nextCol;
+      drawTetris();
+      return true;
+    }
+
+    function softDropTetris() {
+      if (!tetris?.piece || tetris.gameOver) return false;
+      if (moveTetris(1, 0)) return true;
+      if (tetris.piece.row <= 0) {
+        tetris.piece = null;
+        endArcadeGame("tetris", false, tetris.score, Math.floor(tetris.elapsed));
+        return false;
+      }
+      lockTetrisPiece();
+      clearTetrisLines();
+      spawnTetrisPiece();
+      drawTetris();
+      return false;
+    }
+
+    function rotateTetris() {
+      if (!tetris?.piece || tetris.gameOver) return;
+      const piece = tetris.piece;
+      const rotated = piece.shape[0].map((_, col) => piece.shape.map((row) => row[col]).reverse());
+      if (!collidesTetris(piece.row, piece.col, rotated)) {
+        piece.shape = rotated;
+        drawTetris();
+      }
+    }
+
+    function hardDropTetris() {
+      if (!tetris?.piece || tetris.gameOver) return;
+      while (!collidesTetris(tetris.piece.row + 1, tetris.piece.col, tetris.piece.shape)) {
+        tetris.piece.row += 1;
+        tetris.score += 1;
+      }
+      if (tetris.piece.row <= 0) {
+        tetris.piece = null;
+        endArcadeGame("tetris", false, tetris.score, Math.floor(tetris.elapsed));
+        return;
+      }
+      lockTetrisPiece();
+      clearTetrisLines();
+      spawnTetrisPiece();
+      updateArcadeCounters(tetris.score, Math.floor(tetris.elapsed));
+      drawTetris();
+    }
+
+    function lockTetrisPiece() {
+      if (!tetris?.piece || tetris.gameOver) return;
+      const piece = tetris.piece;
+      piece.shape.forEach((row, r) => {
+        row.forEach((value, c) => {
+          if (value) {
+            const nr = piece.row + r;
+            const nc = piece.col + c;
+            if (nr >= 0 && nr < tetris.rows && nc >= 0 && nc < tetris.cols) tetris.grid[nr][nc] = piece.type;
+          }
+        });
+      });
+      tetris.piece = null;
+    }
+
+    function clearTetrisLines() {
+      let cleared = 0;
+      tetris.grid = tetris.grid.filter((row) => {
+        if (row.every(Boolean)) {
+          cleared += 1;
+          return false;
+        }
+        return true;
+      });
+      while (tetris.grid.length < tetris.rows) {
+        tetris.grid.unshift(Array(tetris.cols).fill(""));
+      }
+      if (cleared) tetris.score += [0, 100, 300, 500, 800][cleared] || cleared * 250;
+    }
+
+    function drawTetris() {
+      boardEl.querySelectorAll(".arcade-cell").forEach((cell) => {
+        cell.className = "arcade-cell";
+      });
+      tetris.grid.forEach((row, r) => {
+        row.forEach((type, c) => {
+          if (type) boardEl.children[r * tetris.cols + c]?.classList.add(`tetris-${type}`);
+        });
+      });
+      if (!tetris.piece) return;
+      tetris.piece.shape.forEach((row, r) => {
+        row.forEach((value, c) => {
+          if (!value) return;
+          const nr = tetris.piece.row + r;
+          const nc = tetris.piece.col + c;
+          if (nr >= 0) boardEl.children[nr * tetris.cols + nc]?.classList.add(`tetris-${tetris.piece.type}`);
+        });
+      });
+    }
+
+    function endArcadeGame(gameKey, won, score, seconds) {
+      if ((gameKey === "snake" && snake?.gameOver) || (gameKey === "tetris" && tetris?.gameOver)) return;
+      stopTimer();
+      if (gameKey === "snake" && snake) snake.gameOver = true;
+      if (gameKey === "tetris" && tetris) tetris.gameOver = true;
+      state.gameOver = true;
+      state.elapsed = seconds;
+      updateFace("☹️");
+      saveArcadeRecord(gameKey, score, seconds);
+      updatePlayerResult(won, gameKey, score, seconds);
+      setMessage(`${GAMES[gameKey].label}结束，得分 ${score}，游玩 ${formatTime(seconds)}。`);
+      renderRecords();
+    }
+
+    function settleActiveArcadeGame() {
+      if (currentGame === "snake" && snake && !snake.gameOver) {
+        endArcadeGame("snake", false, snake.score, Math.floor(snake.elapsed));
+      } else if (currentGame === "tetris" && tetris && !tetris.gameOver) {
+        endArcadeGame("tetris", false, tetris.score, Math.floor(tetris.elapsed));
+      }
+    }
+
+    function placeMines(safeIndex) {
+      const forbidden = new Set([safeIndex]);
+      const candidates = state.cells
+        .map((cell) => cell.index)
+        .filter((index) => !forbidden.has(index));
+
+      shuffle(candidates);
+      candidates.slice(0, state.config.mines).forEach((index) => {
+        state.cells[index].mine = true;
+      });
+
+      state.cells.forEach((cell) => {
+        cell.adjacent = getNeighbors(cell.index).filter((i) => state.cells[i].mine).length;
+      });
+    }
+
+    function shuffle(items) {
+      for (let i = items.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+    }
+
+    function getNeighbors(index) {
+      const row = Math.floor(index / state.config.cols);
+      const col = index % state.config.cols;
+      const neighbors = [];
+
+      for (let dr = -1; dr <= 1; dr += 1) {
+        for (let dc = -1; dc <= 1; dc += 1) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = row + dr;
+          const nc = col + dc;
+          if (nr >= 0 && nr < state.config.rows && nc >= 0 && nc < state.config.cols) {
+            neighbors.push(nr * state.config.cols + nc);
+          }
+        }
+      }
+
+      return neighbors;
+    }
+
+    function openCell(index) {
+      if (state.gameOver) return;
+      const cell = state.cells[index];
+      if (!cell || cell.open || cell.flagged) return;
+
+      if (state.firstClick) {
+        placeMines(index);
+        state.firstClick = false;
+        state.started = true;
+        recordGameStart();
+        startTimer();
+      }
+
+      if (cell.mine) {
+        cell.open = true;
+        revealAllMines(index);
+        endGame(false);
+        return;
+      }
+
+      floodOpen(index);
+      renderBoard();
+      checkWin();
+    }
+
+    function floodOpen(startIndex) {
+      const queue = [startIndex];
+      const visited = new Set();
+
+      while (queue.length) {
+        const index = queue.shift();
+        if (visited.has(index)) continue;
+        visited.add(index);
+
+        const cell = state.cells[index];
+        if (!cell || cell.open || cell.flagged || cell.mine) continue;
+
+        cell.open = true;
+        state.opened += 1;
+
+        if (cell.adjacent === 0) {
+          getNeighbors(index).forEach((neighborIndex) => {
+            const neighbor = state.cells[neighborIndex];
+            if (!neighbor.open && !neighbor.flagged && !neighbor.mine) {
+              queue.push(neighborIndex);
+            }
+          });
+        }
+      }
+    }
+
+    function toggleFlag(index) {
+      if (state.gameOver) return;
+      const cell = state.cells[index];
+      if (!cell || cell.open) return;
+
+      cell.flagged = !cell.flagged;
+      state.flags += cell.flagged ? 1 : -1;
+      updateMineCounter();
+      renderCell(index);
+      setMessage(cell.flagged ? "已插旗。" : "已取消插旗。");
+    }
+
+    function chordOpen(index) {
+      if (state.gameOver || state.firstClick) return;
+      const cell = state.cells[index];
+      if (!cell || !cell.open || cell.adjacent === 0) return;
+
+      const neighbors = getNeighbors(index);
+      const flagCount = neighbors.filter((i) => state.cells[i].flagged).length;
+      if (flagCount !== cell.adjacent) {
+        setMessage("周围旗子数量与数字不一致。");
+        return;
+      }
+
+      for (const neighborIndex of neighbors) {
+        const neighbor = state.cells[neighborIndex];
+        if (!neighbor.open && !neighbor.flagged && neighbor.mine) {
+          neighbor.open = true;
+          revealAllMines(neighborIndex);
+          endGame(false);
+          return;
+        }
+      }
+
+      neighbors.forEach((neighborIndex) => {
+        const neighbor = state.cells[neighborIndex];
+        if (!neighbor.open && !neighbor.flagged) floodOpen(neighborIndex);
+      });
+      renderBoard();
+      checkWin();
+    }
+
+    function revealAllMines(explodedIndex) {
+      state.cells.forEach((cell) => {
+        if (cell.mine) cell.open = true;
+        if (cell.flagged && !cell.mine) cell.wrong = true;
+      });
+      renderBoard();
+      const explodedEl = getCellEl(explodedIndex);
+      if (explodedEl) explodedEl.classList.add("exploded");
+    }
+
+    function checkWin() {
+      const safeCells = state.config.rows * state.config.cols - state.config.mines;
+      if (state.opened !== safeCells) return;
+
+      state.cells.forEach((cell) => {
+        if (cell.mine && !cell.flagged) {
+          cell.flagged = true;
+          state.flags += 1;
+        }
+      });
+      updateMineCounter();
+      renderBoard();
+      endGame(true);
+    }
+
+    function endGame(won) {
+      state.gameOver = true;
+      stopTimer();
+      updateFace(won ? "😎" : "☹️");
+
+      if (won) {
+        saveRecord();
+        updatePlayerResult(true);
+        setMessage(`胜利！用时 ${formatTime(state.elapsed)}。`);
+        renderRecords();
+      } else {
+        updatePlayerResult(false);
+        setMessage("游戏失败，所有地雷已显示。");
+      }
+    }
+
+    function renderBoard() {
+      state.cells.forEach((cell) => renderCell(cell.index));
+    }
+
+    function renderCell(index) {
+      const cell = state.cells[index];
+      const el = getCellEl(index);
+      if (!el) return;
+
+      el.className = "cell";
+      el.textContent = "";
+      el.setAttribute("aria-label", "未翻开的格子");
+
+      if (cell.open) {
+        el.classList.add("open");
+        if (cell.mine) {
+          el.classList.add("mine");
+          el.textContent = "💣";
+          el.setAttribute("aria-label", "地雷");
+        } else if (cell.adjacent > 0) {
+          el.classList.add(`n${cell.adjacent}`);
+          el.textContent = cell.adjacent;
+          el.setAttribute("aria-label", `${cell.adjacent} 个相邻地雷`);
+        } else {
+          el.setAttribute("aria-label", "空白格");
+        }
+      } else if (cell.flagged) {
+        el.classList.add("flagged");
+        el.textContent = "🚩";
+        el.setAttribute("aria-label", "已插旗");
+      }
+
+      if (cell.wrong) {
+        el.classList.add("wrong");
+        el.textContent = "✖";
+        el.setAttribute("aria-label", "错误标记");
+      }
+    }
+
+    function getCellEl(index) {
+      return boardEl.children[index];
+    }
+
+    function startTimer() {
+      stopTimer();
+      timerId = window.setInterval(() => {
+        state.elapsed += 1;
+        updateTimer();
+      }, 1000);
+    }
+
+    function stopTimer() {
+      if (timerId) {
+        window.clearInterval(timerId);
+        timerId = null;
+      }
+      if (arcadeTimer) {
+        window.clearInterval(arcadeTimer);
+        arcadeTimer = null;
+      }
+    }
+
+    function updateTimer() {
+      timerEl.textContent = String(Math.min(state.elapsed || 0, 999)).padStart(3, "0");
+    }
+
+    function updateMineCounter() {
+      const remaining = state.config.mines - state.flags;
+      const sign = remaining < 0 ? "-" : "";
+      mineCounterEl.textContent = sign + String(Math.min(Math.abs(remaining), 999)).padStart(3, "0");
+    }
+
+    function updateFace(face) {
+      restartBtn.textContent = face;
+    }
+
+    function setMessage(text) {
+      messageEl.textContent = text;
+    }
+
+    function formatTime(seconds) {
+      return `${seconds} 秒`;
+    }
+
+    function levelLabel(key) {
+      return LEVELS[key]?.label || `自定义 ${state.config.rows}x${state.config.cols}/${state.config.mines}`;
+    }
+
+    function recordKey(config = state.config, levelKey = state.levelKey) {
+      if (levelKey !== "custom") return levelKey;
+      return `custom-${config.rows}x${config.cols}-${config.mines}`;
+    }
+
+    function readRecords() {
+      try {
+        return normalizeRecords(JSON.parse(localStorage.getItem(STORAGE_KEY)));
+      } catch {
+        return normalizeRecords(null);
+      }
+    }
+
+    function normalizeRecords(records) {
+      const safe = records && typeof records === "object" ? records : {};
+      return {
+        best: safe.best && typeof safe.best === "object" ? safe.best : {},
+        ranks: Array.isArray(safe.ranks) ? safe.ranks : [],
+        arcadeBest: safe.arcadeBest && typeof safe.arcadeBest === "object" ? safe.arcadeBest : {},
+        arcadeRanks: Array.isArray(safe.arcadeRanks) ? safe.arcadeRanks : [],
+        players: safe.players && typeof safe.players === "object" ? safe.players : {}
+      };
+    }
+
+    function writeRecords(records) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+
+    function getBrowserId() {
+      let id = localStorage.getItem(BROWSER_ID_KEY);
+      if (!id) {
+        id = `browser-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem(BROWSER_ID_KEY, id);
+      }
+      return id;
+    }
+
+    function getDeviceTypeLabel() {
+      const mobile = isTouchDevice() || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      return mobile ? "移动端" : "电脑端";
+    }
+
+    function getDeviceName(browserId = getBrowserId()) {
+      const shortId = browserId.split("-").slice(-1)[0] || browserId.slice(-6);
+      return `${getDeviceTypeLabel()}-${shortId}`;
+    }
+
+    async function apiPost(path, data) {
+      const response = await fetch(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(data)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.ok === false) throw new Error(result.error || "请求失败");
+      return result;
+    }
+
+    async function apiGet(path) {
+      const response = await fetch(path, { headers: { "accept": "application/json" } });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.ok === false) throw new Error(result.error || "请求失败");
+      return result;
+    }
+
+    function ensurePlayerDevice(player) {
+      if (!player.devices || typeof player.devices !== "object") player.devices = {};
+      const browserId = getBrowserId();
+      if (!player.devices[browserId]) {
+        player.devices[browserId] = {
+          id: browserId,
+          name: getDeviceName(browserId),
+          type: getDeviceTypeLabel(),
+          firstSeen: new Date().toLocaleString(),
+          lastSeen: new Date().toLocaleString(),
+          games: 0,
+          totalSeconds: 0,
+          lastGame: "未开始",
+          lastResult: "未开始"
+        };
+      }
+      const device = player.devices[browserId];
+      device.type = getDeviceTypeLabel();
+      device.lastSeen = new Date().toLocaleString();
+      return device;
+    }
+
+    function bindPlayerToBrowser(records, name) {
+      const player = records.players[name];
+      if (!player) return;
+      const browserId = getBrowserId();
+      player.boundBrowserId = browserId;
+      player.boundAt = new Date().toLocaleString();
+      ensurePlayerDevice(player);
+      localStorage.setItem(BOUND_PLAYER_KEY, name);
+      localStorage.setItem(PLAYER_KEY, name);
+    }
+
+    async function syncBrowserBinding(name, password) {
+      try {
+        await apiPost("/api/bind-device", {
+          username: name,
+          password,
+          deviceId: getBrowserId(),
+          deviceName: getDeviceName(),
+          deviceType: getDeviceTypeLabel()
+        });
+      } catch {
+        // Offline/static fallback keeps local browser binding usable.
+      }
+    }
+
+    async function validateBrowserSession(name) {
+      if (location.protocol === "file:") return true;
+      try {
+        await apiPost("/api/session", {
+          username: name,
+          deviceId: getBrowserId()
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function clearBrowserLogin(name = "") {
+      const target = cleanName(name);
+      if (!target || localStorage.getItem(BOUND_PLAYER_KEY) === target) {
+        localStorage.removeItem(BOUND_PLAYER_KEY);
+      }
+      if (!target || localStorage.getItem(PLAYER_KEY) === target) {
+        localStorage.removeItem(PLAYER_KEY);
+      }
+      if (!target || currentPlayer === target) {
+        currentPlayer = "";
+        currentPlayerNameEl.textContent = "未登录";
+      }
+    }
+
+    async function tryAutoLogin() {
+      const name = cleanName(localStorage.getItem(BOUND_PLAYER_KEY));
+      if (!name) return false;
+
+      const records = readRecords();
+      const player = records.players[name];
+      if (!player || player.boundBrowserId !== getBrowserId()) {
+        clearBrowserLogin(name);
+        return false;
+      }
+
+      const sessionIsValid = await validateBrowserSession(name);
+      if (!sessionIsValid) {
+        clearBrowserLogin(name);
+        setMessage("登录已失效，请重新登录。");
+        return false;
+      }
+
+      currentPlayer = name;
+      currentPlayerNameEl.textContent = name;
+      player.lastSeen = new Date().toLocaleString();
+      ensurePlayerDevice(player);
+      writeRecords(records);
+      setMessage(`${name}，已通过当前浏览器自动登录。`);
+      return true;
+    }
+
+    function cleanName(name) {
+      return String(name || "").trim().replace(/\s+/g, " ").slice(0, 20);
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function ensurePlayer(records, name, password = "") {
+      const now = new Date().toLocaleString();
+      if (!records.players[name]) {
+        records.players[name] = {
+          name,
+          password,
+          boundBrowserId: "",
+          boundAt: "",
+          devices: {},
+          firstSeen: now,
+          lastSeen: now,
+          games: 0,
+          wins: 0,
+          losses: 0,
+          bestTime: null,
+          totalPlaySeconds: 0,
+          gamesPlayed: {},
+          lastGame: "未开始",
+          lastDifficulty: "未开始",
+          lastResult: "未开始"
+        };
+      }
+      if (password && !records.players[name].password) records.players[name].password = password;
+      if (typeof records.players[name].boundBrowserId !== "string") records.players[name].boundBrowserId = "";
+      if (typeof records.players[name].boundAt !== "string") records.players[name].boundAt = "";
+      if (!records.players[name].devices || typeof records.players[name].devices !== "object") records.players[name].devices = {};
+      if (!records.players[name].gamesPlayed) records.players[name].gamesPlayed = {};
+      if (typeof records.players[name].totalPlaySeconds !== "number") records.players[name].totalPlaySeconds = 0;
+      records.players[name].lastSeen = now;
+      return records.players[name];
+    }
+
+    function setCurrentPlayer(name, password = "") {
+      currentPlayer = cleanName(name);
+      localStorage.setItem(PLAYER_KEY, currentPlayer);
+      currentPlayerNameEl.textContent = currentPlayer;
+
+      const records = readRecords();
+      ensurePlayer(records, currentPlayer, password);
+      bindPlayerToBrowser(records, currentPlayer);
+      writeRecords(records);
+      setMessage(`${currentPlayer}，准备开始。首次点击不会踩雷。`);
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      const registering = mode === "register";
+      loginTitle.textContent = registering ? "玩家注册" : "玩家登录";
+      inviteRow.classList.toggle("hidden", !registering);
+      loginSubmitBtn.textContent = registering ? "注册并进入" : "进入游戏";
+      toggleRegisterBtn.textContent = registering ? "返回登录" : "注册";
+      playerPassword.autocomplete = registering ? "new-password" : "current-password";
+      loginError.textContent = "";
+    }
+
+    async function loginPlayer(name, password) {
+      try {
+        await apiPost("/api/login", { username: name, password });
+        setCurrentPlayer(name, password);
+        await syncBrowserBinding(name, password);
+        return true;
+      } catch (error) {
+        if (location.protocol !== "file:") {
+          loginError.textContent = error.message || "用户名或密码错误。";
+          return false;
+        }
+      }
+
+      const records = readRecords();
+      const player = records.players[name];
+      if (!player || player.password !== password) {
+        loginError.textContent = "用户名或密码错误。";
+        return false;
+      }
+      setCurrentPlayer(name, password);
+      return true;
+    }
+
+    async function registerPlayer(name, password, invite) {
+      try {
+        await apiPost("/api/register", {
+          username: name,
+          password,
+          invite,
+          deviceId: getBrowserId(),
+          deviceName: getDeviceName(),
+          deviceType: getDeviceTypeLabel()
+        });
+        setCurrentPlayer(name, password);
+        await syncBrowserBinding(name, password);
+        return true;
+      } catch (error) {
+        if (location.protocol !== "file:") {
+          loginError.textContent = error.message || "注册失败。";
+          return false;
+        }
+      }
+
+      const records = readRecords();
+      if (records.players[name]) {
+        loginError.textContent = "换一个用户名试试吧";
+        return false;
+      }
+      if (!invite) {
+        loginError.textContent = "请输入邀请码。";
+        return false;
+      }
+      if (invite !== INVITE_CODE) {
+        loginError.textContent = "邀请码不正确。";
+        return false;
+      }
+      ensurePlayer(records, name, password);
+      writeRecords(records);
+      setCurrentPlayer(name, password);
+      return true;
+    }
+
+    function recordGameStart(gameKey = "minesweeper", gameLabel = levelLabel(state.levelKey)) {
+      if (!currentPlayer) return;
+      const records = readRecords();
+      const player = ensurePlayer(records, currentPlayer);
+      const device = ensurePlayerDevice(player);
+      player.games += 1;
+      if (!player.gamesPlayed[gameKey]) {
+        player.gamesPlayed[gameKey] = { label: GAMES[gameKey]?.label || gameLabel, games: 0, wins: 0, losses: 0, totalSeconds: 0, bestScore: null, bestTime: null };
+      }
+      player.gamesPlayed[gameKey].games += 1;
+      player.lastDifficulty = gameKey === "minesweeper"
+        ? `${levelLabel(state.levelKey)} ${state.config.rows}x${state.config.cols}/${state.config.mines}`
+        : gameLabel;
+      player.lastGame = GAMES[gameKey]?.label || gameLabel;
+      player.lastResult = "进行中";
+      device.games += 1;
+      device.lastGame = player.lastGame;
+      device.lastResult = "进行中";
+      writeRecords(records);
+    }
+
+    function updatePlayerResult(won, gameKey = "minesweeper", score = null, seconds = state.elapsed) {
+      if (!currentPlayer || !state.started) return;
+      const records = readRecords();
+      const player = ensurePlayer(records, currentPlayer);
+      const device = ensurePlayerDevice(player);
+      if (!player.gamesPlayed[gameKey]) {
+        player.gamesPlayed[gameKey] = { label: GAMES[gameKey]?.label || gameKey, games: 0, wins: 0, losses: 0, totalSeconds: 0, bestScore: null, bestTime: null };
+      }
+      const played = player.gamesPlayed[gameKey];
+
+      if (won) {
+        player.wins += 1;
+        played.wins += 1;
+        if (gameKey === "minesweeper") {
+          player.bestTime = player.bestTime === null ? seconds : Math.min(player.bestTime, seconds);
+          played.bestTime = played.bestTime === null ? seconds : Math.min(played.bestTime, seconds);
+        }
+      } else {
+        player.losses += 1;
+        played.losses += 1;
+      }
+
+      if (score !== null) {
+        played.bestScore = played.bestScore === null ? score : Math.max(played.bestScore, score);
+      }
+      player.totalPlaySeconds += seconds;
+      played.totalSeconds += seconds;
+      player.lastGame = GAMES[gameKey]?.label || gameKey;
+      player.lastDifficulty = gameKey === "minesweeper"
+        ? `${levelLabel(state.levelKey)} ${state.config.rows}x${state.config.cols}/${state.config.mines}`
+        : player.lastGame;
+      player.lastResult = gameKey === "minesweeper"
+        ? (won ? `胜利，${formatTime(seconds)}` : `失败，游玩 ${formatTime(seconds)}`)
+        : `得分 ${score}，游玩 ${formatTime(seconds)}`;
+      device.totalSeconds += seconds;
+      device.lastGame = player.lastGame;
+      device.lastResult = player.lastResult;
+      writeRecords(records);
+      syncGameRecord(gameKey, player.lastGame, seconds, score, player.lastResult);
+    }
+
+    async function syncGameRecord(gameKey, gameName, seconds, score, result) {
+      if (!currentPlayer) return;
+      try {
+        await apiPost("/api/record-game", {
+          username: currentPlayer,
+          deviceId: getBrowserId(),
+          deviceName: getDeviceName(),
+          deviceType: getDeviceTypeLabel(),
+          gameKey,
+          gameName,
+          playSeconds: seconds,
+          score,
+          result
+        });
+      } catch {
+        // Keep local records working when deployed without D1 or when offline.
+      }
+    }
+
+    function saveRecord() {
+      const records = readRecords();
+      const key = recordKey();
+      const label = levelLabel(state.levelKey);
+      const entry = {
+        key,
+        label,
+        player: currentPlayer || "匿名玩家",
+        time: state.elapsed,
+        rows: state.config.rows,
+        cols: state.config.cols,
+        mines: state.config.mines,
+        date: new Date().toLocaleString()
+      };
+
+      if (!records.best[key] || state.elapsed < records.best[key].time) {
+        records.best[key] = entry;
+      }
+
+      records.ranks.push(entry);
+      records.ranks.sort((a, b) => a.time - b.time || a.mines - b.mines);
+      records.ranks = records.ranks.slice(0, 20);
+      writeRecords(records);
+    }
+
+    function saveArcadeRecord(gameKey, score, seconds) {
+      const records = readRecords();
+      const config = currentArcadeConfig[gameKey];
+      const entry = {
+        key: gameKey,
+        label: config ? `${GAMES[gameKey].label} ${config.label || "自定义"}` : GAMES[gameKey].label,
+        player: currentPlayer || "匿名玩家",
+        score,
+        time: seconds,
+        date: new Date().toLocaleString()
+      };
+      if (!records.arcadeBest[gameKey] || score > records.arcadeBest[gameKey].score) {
+        records.arcadeBest[gameKey] = entry;
+      }
+      records.arcadeRanks.push(entry);
+      records.arcadeRanks.sort((a, b) => b.score - a.score || a.time - b.time);
+      records.arcadeRanks = records.arcadeRanks.slice(0, 30);
+      writeRecords(records);
+    }
+
+    function renderRecords() {
+      const records = readRecords();
+      if (currentGame !== "minesweeper") {
+        const gameBest = records.arcadeBest[currentGame];
+        bestTimesEl.innerHTML = gameBest
+          ? `
+            <div class="record-row">
+              <span>${GAMES[currentGame].label} <span class="muted">${escapeHtml(gameBest.player)} · ${formatTime(gameBest.time)}</span></span>
+              <strong>${gameBest.score} 分</strong>
+            </div>
+          `
+          : `<div class="muted">暂无${GAMES[currentGame].label}记录。</div>`;
+
+        const arcadeRanks = records.arcadeRanks.filter((entry) => entry.key === currentGame).slice(0, 10);
+        leaderboardEl.innerHTML = arcadeRanks.length
+          ? arcadeRanks.map((entry, index) => `
+              <div class="rank-row">
+                <span>${index + 1}. ${escapeHtml(entry.player || "匿名玩家")} · ${escapeHtml(entry.label)} <span class="muted">游玩 ${formatTime(entry.time)}</span></span>
+                <strong>${entry.score} 分</strong>
+              </div>
+            `).join("")
+          : `<div class="muted">暂无${GAMES[currentGame].label}排行榜。</div>`;
+        return;
+      }
+
+      const fixed = Object.entries(LEVELS).map(([key, level]) => {
+        const best = records.best[key];
+        return `
+          <div class="record-row">
+            <span>${level.label} <span class="muted">${level.rows}x${level.cols}/${level.mines}</span></span>
+            <strong>${best ? formatTime(best.time) : "暂无"}</strong>
+          </div>
+        `;
+      });
+
+      const customBest = Object.values(records.best)
+        .filter((entry) => entry && String(entry.key || "").startsWith("custom-"))
+        .sort((a, b) => a.time - b.time)
+        .slice(0, 3)
+        .map((entry) => `
+          <div class="record-row">
+            <span>${escapeHtml(entry.label)} <span class="muted">${entry.rows}x${entry.cols}/${entry.mines}</span></span>
+            <strong>${formatTime(entry.time)}</strong>
+          </div>
+        `);
+
+      bestTimesEl.innerHTML = [...fixed, ...customBest].join("");
+
+      const ranks = records.ranks.slice(0, 10);
+      leaderboardEl.innerHTML = ranks.length
+        ? ranks.map((entry, index) => `
+            <div class="rank-row">
+              <span>${index + 1}. ${escapeHtml(entry.player || "匿名玩家")} · ${escapeHtml(entry.label)} <span class="muted">${entry.rows}x${entry.cols}/${entry.mines}</span></span>
+              <strong>${formatTime(entry.time)}</strong>
+            </div>
+          `).join("")
+        : '<div class="muted">暂无通关记录。</div>';
+    }
+
+    function setActiveDifficulty(levelKey) {
+      difficultyButtons.querySelectorAll(".seg").forEach((button) => {
+        button.classList.toggle("active", button.dataset.level === levelKey);
+      });
+    }
+
+    function getCustomConfig() {
+      const fields = CUSTOM_FIELDS[currentGame];
+      const rows = clamp(Number(customRowsEl.value) || fields.values[0], fields.min[0], fields.max[0]);
+      const cols = clamp(Number(customColsEl.value) || fields.values[1], fields.min[1], fields.max[1]);
+      const thirdMax = currentGame === "minesweeper" ? rows * cols - 1 : fields.max[2];
+      const third = clamp(Number(customMinesEl.value) || fields.values[2], fields.min[2], thirdMax);
+
+      customRowsEl.value = rows;
+      customColsEl.value = cols;
+      customMinesEl.max = thirdMax;
+      customMinesEl.value = third;
+
+      if (currentGame === "minesweeper") {
+        return {
+          label: "自定义",
+          rows,
+          cols,
+          mines: third
+        };
+      }
+
+      return {
+        label: "自定义",
+        rows,
+        cols,
+        speed: third
+      };
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function isTouchDevice() {
+      return window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+    }
+
+    function updateDeviceType() {
+      const type = getDeviceTypeLabel();
+      deviceTypeEl.textContent = type === "移动端" ? "移动端（触屏优化）" : "电脑端";
+      document.body.dataset.device = type === "移动端" ? "mobile" : "desktop";
+    }
+
+    async function toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch {
+        setMessage("当前浏览器不允许切换全屏。");
+      }
+    }
+
+    function updateFullscreenButtons() {
+      const text = document.fullscreenElement ? "退出全屏" : "进入全屏";
+      toggleFullscreenBtn.textContent = text;
+      adminFullscreenBtn.textContent = text;
+    }
+
+    function rebuildBestFromRanks(records) {
+      records.best = {};
+      records.ranks.forEach((entry) => {
+        if (!records.best[entry.key] || entry.time < records.best[entry.key].time) {
+          records.best[entry.key] = entry;
+        }
+      });
+      records.arcadeBest = {};
+      records.arcadeRanks.forEach((entry) => {
+        if (!records.arcadeBest[entry.key] || entry.score > records.arcadeBest[entry.key].score) {
+          records.arcadeBest[entry.key] = entry;
+        }
+      });
+    }
+
+    async function deletePlayer(name) {
+      const target = cleanName(name);
+      if (!target) return;
+
+      try {
+        await apiPost("/api/admin-delete-player", {
+          username: target,
+          adminPassword: ADMIN_PASSWORD
+        });
+      } catch {
+        // If D1 is unavailable, still remove the local browser copy.
+      }
+
+      const records = readRecords();
+      delete records.players[target];
+      records.ranks = records.ranks.filter((entry) => entry.player !== target);
+      records.arcadeRanks = records.arcadeRanks.filter((entry) => entry.player !== target);
+      rebuildBestFromRanks(records);
+      writeRecords(records);
+      renderRecords();
+      refreshPlayerList();
+
+      if (currentPlayer === target) {
+        currentPlayer = "";
+        localStorage.removeItem(PLAYER_KEY);
+        localStorage.removeItem(BOUND_PLAYER_KEY);
+        currentPlayerNameEl.textContent = "未登录";
+        closeAdminModal();
+        initGame(state.config, state.levelKey);
+        showLogin();
+        return;
+      }
+
+      setMessage(`管理员已删除玩家 ${target}。`);
+    }
+
+    function showLogin() {
+      setAuthMode("login");
+      playerInput.value = localStorage.getItem(BOUND_PLAYER_KEY) || localStorage.getItem(PLAYER_KEY) || "";
+      playerPassword.value = "";
+      inviteCode.value = "";
+      loginError.textContent = "";
+      loginModal.classList.remove("hidden");
+      window.setTimeout(() => playerInput.focus(), 0);
+    }
+
+    function closeLogin() {
+      loginModal.classList.add("hidden");
+    }
+
+    function openMoreGamesModal() {
+      moreGamesModal.classList.remove("hidden");
+    }
+
+    function closeMoreGamesModal() {
+      moreGamesModal.classList.add("hidden");
+    }
+
+    function renderPlayerList() {
+      const records = readRecords();
+      const players = Object.values(records.players)
+        .sort((a, b) => (b.games || 0) - (a.games || 0) || String(a.name).localeCompare(String(b.name), "zh-CN"));
+
+      playerList.innerHTML = players.length
+        ? players.map((player) => `
+            <div class="player-card">
+              <div class="player-head">
+                <strong>${escapeHtml(player.name)}</strong>
+                <button class="mini-danger" type="button" data-delete-player="${escapeHtml(player.name)}">删除</button>
+              </div>
+              <span>局数：${player.games || 0}，胜利：${player.wins || 0}，失败：${player.losses || 0}</span>
+              <span>总游玩时长：${formatTime(player.totalPlaySeconds || 0)}</span>
+              <span>玩过的游戏：${renderPlayerGames(player)}</span>
+              <span>最近游戏：${escapeHtml(player.lastGame || "未开始")}；${escapeHtml(player.lastResult || "未开始")}</span>
+              <span>设备记录：${renderPlayerDevices(player)}</span>
+              <span class="muted">首次进入：${escapeHtml(player.firstSeen || "未知")}；最后活动：${escapeHtml(player.lastSeen || "未知")}</span>
+            </div>
+          `).join("")
+        : '<div class="muted">暂无玩家信息。</div>';
+    }
+
+    async function refreshPlayerList() {
+      try {
+        const cloud = await apiGet("/api/admin-players");
+        if (Array.isArray(cloud.users)) {
+          playerList.innerHTML = renderCloudPlayers(cloud);
+          return;
+        }
+      } catch {
+        // Fall back to local browser records.
+      }
+      renderPlayerList();
+    }
+
+    function renderCloudPlayers(cloud) {
+      if (!cloud.users.length) return '<div class="muted">暂无玩家信息。</div>';
+      const devicesByUser = {};
+      (cloud.devices || []).forEach((device) => {
+        if (!devicesByUser[device.username]) devicesByUser[device.username] = [];
+        devicesByUser[device.username].push(device);
+      });
+      const gamesByUser = {};
+      (cloud.gameSummary || []).forEach((game) => {
+        if (!gamesByUser[game.username]) gamesByUser[game.username] = [];
+        gamesByUser[game.username].push(game);
+      });
+
+      return cloud.users.map((user) => {
+        const devices = devicesByUser[user.username] || [];
+        const games = gamesByUser[user.username] || [];
+        const totalSeconds = devices.reduce((sum, device) => sum + (Number(device.total_seconds) || 0), 0);
+        return `
+          <div class="player-card">
+            <div class="player-head">
+              <strong>${escapeHtml(user.username)}</strong>
+              <button class="mini-danger" type="button" data-delete-player="${escapeHtml(user.username)}">删除</button>
+            </div>
+            <span>总游玩时长：${formatTime(totalSeconds)}</span>
+            <span>玩过的游戏：${games.length ? games.map((game) => `${escapeHtml(game.game_name)} ${game.games || 0}局，${formatTime(game.total_seconds || 0)}${game.best_score === null || game.best_score === undefined ? "" : `，最高 ${game.best_score} 分`}`).join("；") : "暂无"}</span>
+            <span>设备记录：${devices.length ? devices.map((device) => `${escapeHtml(device.name || "未知设备")}，${escapeHtml(device.type || "未知类型")}，${escapeHtml(device.last_game || "未开始")}，玩了 ${formatTime(device.total_seconds || 0)}，最近：${escapeHtml(device.last_seen || "未知")}`).join("；") : "暂无"}</span>
+            <span class="muted">创建：${escapeHtml(user.created_at || "未知")}；最后活动：${escapeHtml(user.last_seen || "未知")}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderPlayerGames(player) {
+      const games = player.gamesPlayed && typeof player.gamesPlayed === "object" ? Object.values(player.gamesPlayed) : [];
+      if (!games.length) return "暂无";
+      return games.map((game) => {
+        const detail = game.bestScore === null || game.bestScore === undefined
+          ? `最佳 ${game.bestTime === null || game.bestTime === undefined ? "暂无" : formatTime(game.bestTime)}`
+          : `最高 ${game.bestScore} 分`;
+        return `${escapeHtml(game.label)} ${game.games || 0}局，${formatTime(game.totalSeconds || 0)}，${detail}`;
+      }).join("；");
+    }
+
+    function renderPlayerDevices(player) {
+      const devices = player.devices && typeof player.devices === "object" ? Object.values(player.devices) : [];
+      if (!devices.length) return "暂无";
+      return devices
+        .sort((a, b) => String(b.lastSeen || "").localeCompare(String(a.lastSeen || "")))
+        .map((device) => {
+          const currentMark = device.id === getBrowserId() ? "（当前设备）" : "";
+          return `${escapeHtml(device.name || "未知设备")}${currentMark}，${escapeHtml(device.type || "未知类型")}，${escapeHtml(device.lastGame || "未开始")}，玩了 ${formatTime(device.totalSeconds || 0)}，最近：${escapeHtml(device.lastSeen || "未知")}`;
+        })
+        .join("；");
+    }
+
+    function openAdminModal() {
+      adminModal.classList.remove("hidden");
+      adminError.textContent = "";
+
+      if (adminUnlocked) {
+        adminLoginForm.classList.add("hidden");
+        adminPanel.classList.remove("hidden");
+        refreshPlayerList();
+        return;
+      }
+
+      adminLoginForm.classList.remove("hidden");
+      adminPanel.classList.add("hidden");
+      adminPassword.value = "";
+      window.setTimeout(() => adminPassword.focus(), 0);
+    }
+
+    function closeAdminModal() {
+      adminModal.classList.add("hidden");
+    }
+
+    function clearScoreRecords() {
+      const records = readRecords();
+      records.best = {};
+      records.ranks = [];
+      records.arcadeBest = {};
+      records.arcadeRanks = [];
+      writeRecords(records);
+      renderRecords();
+      refreshPlayerList();
+      setMessage("管理员已清空排行榜和最佳记录。");
+    }
+
+    function restartCurrentGame() {
+      if (currentGame === "snake") {
+        settleActiveArcadeGame();
+        startSnake();
+        return;
+      }
+      if (currentGame === "tetris") {
+        settleActiveArcadeGame();
+        startTetris();
+        return;
+      }
+      initGame(state.config || LEVELS.beginner, state.levelKey || "beginner");
+    }
+
+    function switchGame(gameKey) {
+      closeMoreGamesModal();
+      if (gameKey === currentGame) {
+        restartCurrentGame();
+        return;
+      }
+      settleActiveArcadeGame();
+      if (gameKey === "snake") {
+        startSnake();
+        return;
+      }
+      if (gameKey === "tetris") {
+        startTetris();
+        return;
+      }
+      const levelKey = currentLevel.minesweeper || "beginner";
+      const config = levelKey === "custom" && state.config ? state.config : LEVELS[levelKey] || LEVELS.beginner;
+      initGame(config, levelKey);
+    }
+
+    function handleGameControl(control) {
+      if ((currentGame === "snake" && snake?.gameOver) || (currentGame === "tetris" && tetris?.gameOver)) return;
+      if (currentGame === "snake") {
+        if (control === "up") setSnakeDirection(-1, 0);
+        if (control === "down") setSnakeDirection(1, 0);
+        if (control === "left") setSnakeDirection(0, -1);
+        if (control === "right") setSnakeDirection(0, 1);
+      }
+
+      if (currentGame === "tetris") {
+        if (control === "left") moveTetris(0, -1);
+        if (control === "right") moveTetris(0, 1);
+        if (control === "down") softDropTetris();
+        if (control === "up" || control === "rotate") rotateTetris();
+      }
+    }
+
+    function pressGameControl(control, button) {
+      if (!control) return;
+      if (button) button.classList.add("is-pressed");
+      handleGameControl(control);
+      if (repeatControlTimer) window.clearInterval(repeatControlTimer);
+      repeatControlButton = button || null;
+      repeatControlTimer = window.setInterval(() => handleGameControl(control), currentGame === "tetris" && control === "down" ? 75 : 110);
+    }
+
+    function releaseGameControl(button) {
+      if (button) button.classList.remove("is-pressed");
+      if (repeatControlTimer) {
+        window.clearInterval(repeatControlTimer);
+        repeatControlTimer = null;
+      }
+      repeatControlButton = null;
+    }
+
+    boardEl.addEventListener("click", (event) => {
+      const cellEl = event.target.closest(".cell");
+      if (!cellEl) return;
+      const index = Number(cellEl.dataset.index);
+
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        return;
+      }
+
+      const now = Date.now();
+      const cell = state.cells[index];
+      if (isTouchDevice() && cell?.open && lastTap.index === index && now - lastTap.time < 360) {
+        lastTap = { index: null, time: 0 };
+        chordOpen(index);
+        return;
+      }
+
+      lastTap = { index, time: now };
+      openCell(index);
+    });
+
+    boardEl.addEventListener("contextmenu", (event) => {
+      const cellEl = event.target.closest(".cell");
+      if (!cellEl) return;
+      event.preventDefault();
+      toggleFlag(Number(cellEl.dataset.index));
+    });
+
+    boardEl.addEventListener("dblclick", (event) => {
+      const cellEl = event.target.closest(".cell");
+      if (!cellEl) return;
+      chordOpen(Number(cellEl.dataset.index));
+    });
+
+    boardEl.addEventListener("pointerdown", (event) => {
+      const cellEl = event.target.closest(".cell");
+      if (!cellEl) return;
+      updateFace("😮");
+
+      if (event.pointerType === "touch") {
+        pressTimer = window.setTimeout(() => {
+          toggleFlag(Number(cellEl.dataset.index));
+          suppressNextClick = true;
+          pressTimer = null;
+        }, 520);
+      }
+    });
+
+    boardEl.addEventListener("pointerup", () => {
+      if (!state.gameOver) updateFace("🙂");
+      if (pressTimer) {
+        window.clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    });
+
+    boardEl.addEventListener("pointerleave", () => {
+      if (!state.gameOver) updateFace("🙂");
+      if (pressTimer) {
+        window.clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    });
+
+    restartBtn.addEventListener("click", () => {
+      restartCurrentGame();
+    });
+
+    difficultyButtons.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-level]");
+      if (!button) return;
+
+      const levelKey = button.dataset.level;
+      currentLevel[currentGame] = levelKey;
+      setActiveDifficulty(levelKey);
+      if (levelKey === "custom") {
+        const customConfig = getCustomConfig();
+        if (currentGame === "minesweeper") {
+          initGame(customConfig, "custom");
+        } else if (currentGame === "snake") {
+          startSnake(customConfig);
+        } else if (currentGame === "tetris") {
+          startTetris(customConfig);
+        }
+        return;
+      }
+      if (currentGame === "minesweeper") {
+        initGame(LEVELS[levelKey], levelKey);
+      } else if (currentGame === "snake") {
+        startSnake({ ...GAME_LEVELS.snake[levelKey] });
+      } else if (currentGame === "tetris") {
+        startTetris({ ...GAME_LEVELS.tetris[levelKey] });
+      }
+    });
+
+    applyCustomBtn.addEventListener("click", () => {
+      currentLevel[currentGame] = "custom";
+      setActiveDifficulty("custom");
+      const customConfig = getCustomConfig();
+      if (currentGame === "minesweeper") {
+        initGame(customConfig, "custom");
+      } else if (currentGame === "snake") {
+        startSnake(customConfig);
+      } else if (currentGame === "tetris") {
+        startTetris(customConfig);
+      }
+    });
+
+    [customRowsEl, customColsEl].forEach((input) => {
+      input.addEventListener("input", () => {
+        if (currentGame === "minesweeper") {
+          const rows = clamp(Number(customRowsEl.value) || 16, 5, 24);
+          const cols = clamp(Number(customColsEl.value) || 30, 5, 40);
+          customMinesEl.max = rows * cols - 1;
+        }
+      });
+    });
+
+    loginForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const name = cleanName(playerInput.value);
+      const password = playerPassword.value.trim();
+      if (!name) {
+        loginError.textContent = "请输入用户名。";
+        return;
+      }
+      if (!password) {
+        loginError.textContent = "请输入密码。";
+        return;
+      }
+      if (!/^\d{6}$/.test(password)) {
+        loginError.textContent = "必须输入6位数";
+        return;
+      }
+
+      const ok = authMode === "register"
+        ? registerPlayer(name, password, inviteCode.value.trim())
+        : loginPlayer(name, password);
+      if (await ok) closeLogin();
+    });
+
+    toggleRegisterBtn.addEventListener("click", () => {
+      setAuthMode(authMode === "register" ? "login" : "register");
+      inviteCode.value = "";
+      window.setTimeout(() => playerInput.focus(), 0);
+    });
+
+    toggleFullscreenBtn.addEventListener("click", toggleFullscreen);
+    openMoreGamesBtn.addEventListener("click", openMoreGamesModal);
+    closeMoreGamesBtn.addEventListener("click", closeMoreGamesModal);
+    playMinesweeperBtn.addEventListener("click", () => switchGame("minesweeper"));
+    playSnakeBtn.addEventListener("click", () => switchGame("snake"));
+    playTetrisBtn.addEventListener("click", () => switchGame("tetris"));
+    moreGamesModal.addEventListener("click", (event) => {
+      if (event.target === moreGamesModal) closeMoreGamesModal();
+    });
+    openAdminBtn.addEventListener("click", openAdminModal);
+    closeAdminBtn.addEventListener("click", closeAdminModal);
+    closeAdminPanelBtn.addEventListener("click", closeAdminModal);
+    adminFullscreenBtn.addEventListener("click", toggleFullscreen);
+    adminRefreshPlayersBtn.addEventListener("click", refreshPlayerList);
+    document.addEventListener("fullscreenchange", updateFullscreenButtons);
+    window.addEventListener("resize", completeInitialLayout);
+    window.addEventListener("orientationchange", () => {
+      window.setTimeout(completeInitialLayout, 80);
+    });
+    window.visualViewport?.addEventListener("resize", completeInitialLayout);
+
+    document.addEventListener("keydown", (event) => {
+      const snakeKeyMap = {
+        w: "up",
+        W: "up",
+        s: "down",
+        S: "down",
+        a: "left",
+        A: "left",
+        d: "right",
+        D: "right"
+      };
+      const tetrisKeyMap = {
+        ArrowUp: "up",
+        ArrowDown: "down",
+        ArrowLeft: "left",
+        ArrowRight: "right",
+        w: "up",
+        W: "up",
+        s: "down",
+        S: "down",
+        a: "left",
+        A: "left",
+        d: "right",
+        D: "right",
+        " ": "drop",
+        Enter: "rotate"
+      };
+      const control = currentGame === "snake" ? snakeKeyMap[event.key] : tetrisKeyMap[event.key];
+      if (!control || currentGame === "minesweeper") return;
+      event.preventDefault();
+      if (currentGame === "tetris" && control === "drop") {
+        hardDropTetris();
+        return;
+      }
+      handleGameControl(control);
+    });
+
+    touchPad.addEventListener("pointerdown", (event) => {
+      const button = event.target.closest("[data-control]");
+      if (!button) return;
+      event.preventDefault();
+      button.setPointerCapture?.(event.pointerId);
+      pressGameControl(button.dataset.control, button);
+    });
+
+    touchPad.addEventListener("pointerup", (event) => {
+      const button = event.target.closest("[data-control]") || repeatControlButton;
+      releaseGameControl(button);
+    });
+
+    touchPad.addEventListener("pointercancel", () => {
+      releaseGameControl(repeatControlButton);
+    });
+
+    touchPad.addEventListener("pointerleave", () => {
+      releaseGameControl(repeatControlButton);
+    });
+
+    adminLoginForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (adminPassword.value !== ADMIN_PASSWORD) {
+        adminError.textContent = "密码错误。";
+        return;
+      }
+      adminUnlocked = true;
+      adminLoginForm.classList.add("hidden");
+      adminPanel.classList.remove("hidden");
+      refreshPlayerList();
+    });
+
+    adminClearRanksBtn.addEventListener("click", () => {
+      clearScoreRecords();
+    });
+
+    playerList.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-delete-player]");
+      if (!button) return;
+      deletePlayer(button.dataset.deletePlayer);
+    });
+
+    updateDeviceType();
+    updateFullscreenButtons();
+
+    function nextFrame() {
+      return new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
+    }
+
+    async function boot() {
+      try {
+        initGame();
+        await nextFrame();
+        completeInitialLayout();
+        const loggedIn = await tryAutoLogin();
+        if (!loggedIn) showLogin();
+        await nextFrame();
+        completeInitialLayout();
+      } catch {
+        showLogin();
+      } finally {
+        hideBootLoading();
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>
